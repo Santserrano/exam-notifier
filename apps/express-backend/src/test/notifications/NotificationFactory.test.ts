@@ -1,3 +1,6 @@
+// Tests de NotificationFactory: comprueban qué clase concreta devuelve la fábrica
+// para cada tipo de canal y que rechace los tipos que no soporta.
+// Ningún test envía avisos reales; solo se verifica la creación de los objetos.
 import { EmailNotification } from "../../../src/core/notifications/EmailNotification";
 import {
   NotificationFactory,
@@ -7,6 +10,7 @@ import { PushNotification } from "../../../src/core/notifications/PushNotificati
 import { NotificationType } from "../../../src/core/notifications/types";
 import { WhatsAppNotification } from "../../../src/core/notifications/WhatsAppNotification";
 
+// Datos que usan los primeros tests: incluyen el tipo de canal junto con el contenido del aviso.
 interface NotificationData {
   type: NotificationType;
   recipient: string;
@@ -15,6 +19,7 @@ interface NotificationData {
   body: string;
 }
 
+// Contenido de aviso que reutilizan la mayoría de los tests.
 const mockData = {
   title: "Test Notification",
   body: "This is a test",
@@ -22,6 +27,8 @@ const mockData = {
   message: "Test message",
 };
 
+// Variables de entorno que leen los canales al construirse.
+// Estas claves VAPID no tienen formato válido; el test de push las reemplaza por unas que sí.
 beforeAll(() => {
   process.env.RESEND_API_KEY = "test-resend-key";
   process.env.VAPID_PUBLIC_KEY = "test-public-key";
@@ -29,6 +36,7 @@ beforeAll(() => {
 });
 
 describe("NotificationFactory", () => {
+  // Con el tipo "email", la instancia compartida de la fábrica devuelve un EmailNotification.
   it("should create EmailNotification instance", () => {
     const data: NotificationData = {
       type: "email",
@@ -44,6 +52,7 @@ describe("NotificationFactory", () => {
     expect(notification).toBeInstanceOf(EmailNotification);
   });
 
+  // Con el tipo "whatsapp", devuelve un WhatsAppNotification.
   it("should create WhatsAppNotification instance", () => {
     const data: NotificationData = {
       type: "whatsapp",
@@ -59,6 +68,8 @@ describe("NotificationFactory", () => {
     expect(notification).toBeInstanceOf(WhatsAppNotification);
   });
 
+  // Un tipo que no está en el switch lanza un error que incluye el tipo pedido,
+  // así el problema aparece al crear el aviso y no más adelante.
   it("should throw error for unknown notification type", () => {
     const data = {
       type: "unknown" as NotificationType,
@@ -72,12 +83,15 @@ describe("NotificationFactory", () => {
     ).toThrow("Tipo de notificación no soportado: unknown");
   });
 
+  // Lo mismo que el caso de email, pero con una fábrica nueva en lugar de la instancia compartida.
   it("Debería crear una notificación por correo electrónico", () => {
     const factory = new NotificationFactory();
     const notification = factory.createNotification("email", mockData);
     expect(notification).toBeInstanceOf(EmailNotification);
   });
 
+  // PushNotification valida las claves VAPID en su constructor, así que primero se cargan
+  // claves con el largo correcto (65 y 32 bytes en base64 URL-safe) y después se crea el push.
   it("Debe crear una notificación push (con claves VAPID válidas)", () => {
     const urlSafeBase64 = Buffer.alloc(65)
       .toString("base64")
@@ -95,12 +109,14 @@ describe("NotificationFactory", () => {
     expect(notification).toBeInstanceOf(PushNotification);
   });
 
+  // Caso de WhatsApp con una fábrica nueva.
   it("Debería crear una notificación de WhatsApp.", () => {
     const factory = new NotificationFactory();
     const notification = factory.createNotification("whatsapp", mockData);
     expect(notification).toBeInstanceOf(WhatsAppNotification);
   });
 
+  // Si los datos traen campos de más, la fábrica igual crea los tres canales sin fallar.
   it("Debería crear notificaciones con campos adicionales en los datos", () => {
     const factory = new NotificationFactory();
     const extendedData = { ...mockData, extra: "field" };
@@ -112,6 +128,8 @@ describe("NotificationFactory", () => {
     expect(whatsapp).toBeInstanceOf(WhatsAppNotification);
   });
 
+  // Este test y los dos siguientes prueban tipos inválidos (null, cadena vacía y un texto
+  // cualquiera). Todos caen en la rama default del switch y lanzan el mismo error.
   it("Debería lanzarse para el tipo nulo", () => {
     const factory = new NotificationFactory();
     expect(() => factory.createNotification(null as any, mockData)).toThrow(
@@ -133,18 +151,22 @@ describe("NotificationFactory", () => {
     ).toThrow("Tipo de notificación no soportado: unsupported");
   });
 
+  // El módulo exporta una única instancia de la fábrica para reutilizar en todo el backend.
   it("debe proporcionar una instancia singleton", () => {
     const instance1 = notificationFactory;
     const instance2 = notificationFactory;
     expect(instance1).toBe(instance2);
   });
 
+  // La clase sigue pudiendo instanciarse con new: cada llamada crea una fábrica distinta.
   it("Debería crear diferentes instancias para diferentes fábricas", () => {
     const factory1 = new NotificationFactory();
     const factory2 = new NotificationFactory();
     expect(factory1).not.toBe(factory2);
   });
 
+  // Se reemplaza el send() real de EmailNotification por uno vacío para no mandar correos,
+  // y se comprueba que el objeto que devuelve la fábrica usa ese método.
   it("Debe pasar datos correctos a EmailNotification", () => {
     const emailNotificationSpy = jest
       .spyOn(EmailNotification.prototype, "send")
@@ -156,6 +178,7 @@ describe("NotificationFactory", () => {
     emailNotificationSpy.mockRestore();
   });
 
+  // Igual que el anterior, pero con WhatsApp: no se llama a la API externa.
   it("Debe pasar datos correctos a WhatsAppNotification", () => {
     const sendSpy = jest
       .spyOn(WhatsAppNotification.prototype, "send")
@@ -167,6 +190,7 @@ describe("NotificationFactory", () => {
     sendSpy.mockRestore();
   });
 
+  // Sin tipo (undefined) también se rechaza con el mismo mensaje de error.
   it("Debería lanzarse si el tipo no está definido", () => {
     const factory = new NotificationFactory();
     expect(() =>

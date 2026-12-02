@@ -1,12 +1,8 @@
-// ============================================================================
-// DEMO PARA EL ORAL · MesaService.createMesa() como CLIENTE de la fábrica
-// Tests extra en español, escritos para la exposición del final de IS2.
-// Mismo enfoque que src/test/services/mesaService.test.ts:
-// Prisma, la fábrica y la configuración de avisos se reemplazan por DOBLES DE PRUEBA (mocks).
-// No hay base de datos ni envíos reales: se prueba cómo coordina el servicio.
-// ============================================================================
+// Tests de MesaService.createMesa escritos en español: verifican el alta de una mesa
+// y cómo el servicio pide los avisos a la fábrica según la configuración de cada docente.
+// Prisma, la fábrica y la configuración se reemplazan por mocks: no hay base de datos ni envíos reales.
 
-// 1. Dobles de prueba (se definen antes de importar el código real).
+// Mocks de las dependencias. Se definen antes de importar el servicio.
 const mockPrisma = {
   mesaDeExamen: { create: jest.fn() },
   profesor: { findUnique: jest.fn() },
@@ -22,7 +18,7 @@ const mockNotificacionService = {
   getConfigByProfesor: jest.fn(),
 };
 
-// 2. Se reemplazan los módulos reales por los dobles.
+// Reemplaza los módulos reales por los mocks.
 jest.mock("../../../src/lib/prisma", () => ({
   __esModule: true,
   prisma: mockPrisma,
@@ -36,12 +32,10 @@ jest.mock("../../../src/service/NotificationService", () => ({
   notificacionService: mockNotificacionService,
 }));
 
-// 3. Recién ahora se importa el código real que se prueba.
+// El servicio se importa después de los jest.mock para que use los mocks.
 import { MesaService } from "../../../src/service/mesaService";
 
-// ---------------------------------------------------------------------------
-// Datos de ejemplo
-// ---------------------------------------------------------------------------
+// Datos de ejemplo de una mesa con su titular, vocal, carrera y materia.
 const datosMesa = {
   profesor: "titular-1",
   vocal: "vocal-1",
@@ -78,24 +72,24 @@ const mesaGuardada = {
 const todosLosCanales = {
   webPushEnabled: true,
   emailEnabled: true,
-  smsEnabled: true, // ojo: en el código, smsEnabled habilita WhatsApp
+  smsEnabled: true, // en el código, smsEnabled es el que habilita WhatsApp
 };
 
-// Tipos de aviso que el servicio le pidió a la fábrica, en orden.
+// Lista, en orden, los tipos de aviso que el servicio le pidió a la fábrica.
 const tiposPedidosALaFabrica = () =>
   mockNotificationFactory.createNotification.mock.calls.map(
     ([tipo]: [string]) => tipo,
   );
 
-// QUÉ: createMesa guarda la mesa y, por cada canal habilitado, pide el aviso a la fábrica.
-// POR QUÉ: muestra a MesaService como CLIENTE de la Fábrica Simple.
-// DECÍ: «El servicio decide CUÁNDO y QUÉ canal; la fábrica decide QUÉ clase construir.»
+// createMesa guarda la mesa y después, por cada canal habilitado, le pide un aviso
+// a la fábrica y llama a send(). El servicio decide qué canales usar y la fábrica
+// decide qué clase construir.
 describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
   let servicio: MesaService;
   let envio: jest.Mock;
 
   beforeAll(() => {
-    // Silencio los console.log del servicio para que la salida se lea limpia.
+    // Silencia los console.log y console.error del servicio para que la salida quede limpia.
     jest.spyOn(console, "log").mockImplementation(() => {});
     jest.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -121,16 +115,14 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
       todosLosCanales,
     );
 
-    // Cada aviso que "fabrica" el doble tiene un send() que no envía nada.
+    // Cada aviso que devuelve la fábrica simulada tiene un send() que no envía nada.
     envio = jest.fn().mockResolvedValue(undefined);
     mockNotificationFactory.createNotification.mockImplementation(() => ({
       send: envio,
     }));
   });
 
-  // QUÉ: con datos válidos, la mesa se guarda y la respuesta es exitosa.
-  // POR QUÉ: es el camino feliz del alta.
-  // DECÍ: «Prisma está simulado: compruebo que se pidió guardar la mesa, sin base real.»
+  // Con datos válidos la mesa se guarda una vez y la respuesta es exitosa.
   it("guarda la mesa y responde éxito cuando los datos son válidos", async () => {
     const resultado = await servicio.createMesa(datosMesa);
 
@@ -139,9 +131,8 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     expect(mockPrisma.mesaDeExamen.create).toHaveBeenCalledTimes(1);
   });
 
-  // QUÉ: con todos los canales activos, pide 3 avisos por docente (titular y vocal) y llama a send() en cada uno.
-  // POR QUÉ: es el punto donde el servicio USA la fábrica y el contrato send().
-  // DECÍ: «Seis pedidos a la fábrica: push, email y WhatsApp para el titular y lo mismo para el vocal.»
+  // Con todos los canales activos se piden tres avisos por docente (push, email y WhatsApp)
+  // y se llama a send() en cada uno.
   it("pide a la fábrica un aviso por canal para el titular y para el vocal", async () => {
     await servicio.createMesa(datosMesa);
 
@@ -152,9 +143,8 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     expect(envio).toHaveBeenCalledTimes(6);
   });
 
-  // QUÉ: si el docente solo habilitó email, la fábrica solo recibe pedidos de "email".
-  // POR QUÉ: la elección del canal depende de la configuración de cada persona.
-  // DECÍ: «La configuración decide qué canales se piden; la fábrica no sabe nada de preferencias.»
+  // Los canales salen de la configuración de cada docente: si solo tiene email
+  // activado, la fábrica solo recibe pedidos de email.
   it("solo pide los canales que cada docente tiene habilitados", async () => {
     mockNotificacionService.getConfigByProfesor.mockResolvedValue({
       webPushEnabled: false,
@@ -167,9 +157,7 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     expect(tiposPedidosALaFabrica()).toEqual(["email", "email"]);
   });
 
-  // QUÉ: si faltan datos obligatorios, no se guarda nada ni se avisa a nadie.
-  // POR QUÉ: valida antes de persistir.
-  // DECÍ: «Sin datos completos, ni Prisma ni la fábrica llegan a usarse.»
+  // Si faltan datos obligatorios se corta antes de guardar y no se manda ningún aviso.
   it("no guarda ni avisa si faltan datos obligatorios", async () => {
     const resultado = await servicio.createMesa({ ...datosMesa, profesor: "" });
 
@@ -179,9 +167,8 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     expect(mockNotificationFactory.createNotification).not.toHaveBeenCalled();
   });
 
-  // QUÉ: si el profesor no existe, no se guarda la mesa.
-  // POR QUÉ: verifica las entidades relacionadas antes del alta.
-  // DECÍ: «Ojo: la ruta igual responde 201 con success:false; es parte de mi autocrítica.»
+  // Antes de guardar se verifica que el profesor exista. Si no existe, la mesa no se crea
+  // (la ruta HTTP igual responde 201 con success: false).
   it("no guarda la mesa si el profesor no existe", async () => {
     const resultado = await servicio.createMesa({
       ...datosMesa,
@@ -193,9 +180,7 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     expect(mockPrisma.mesaDeExamen.create).not.toHaveBeenCalled();
   });
 
-  // QUÉ: en modalidad virtual se guarda el link de Webex y no el aula.
-  // POR QUÉ: regla de negocio según modalidad (la misma que valida la ruta con 400).
-  // DECÍ: «La modalidad decide qué dato hace falta para asistir: aula o enlace.»
+  // En modalidad virtual se guarda el link de Webex y se descarta el aula, aunque venga cargada.
   it("en modalidad virtual guarda el link de Webex y no el aula", async () => {
     await servicio.createMesa({
       ...datosMesa,
@@ -215,16 +200,15 @@ describe("MesaService.createMesa: cliente de la Fábrica Simple", () => {
     );
   });
 
-  // QUÉ: si falla un envío, el servicio responde success:false AUNQUE la mesa ya se guardó.
-  // POR QUÉ: documenta el comportamiento actual que propongo mejorar (no lo cambia).
-  // DECÍ: «Separaría el alta del aviso: hoy el estado de la mesa y el del envío vienen mezclados.»
+  // Comportamiento actual: si falla un envío, el servicio responde success: false aunque
+  // la mesa ya quedó guardada. El estado del alta y el del aviso no se distinguen.
   it("AUTOCRÍTICA: si falla un aviso responde error aunque la mesa ya se guardó", async () => {
     envio.mockRejectedValueOnce(new Error("proveedor caído"));
 
     const resultado = await servicio.createMesa(datosMesa);
 
-    expect(mockPrisma.mesaDeExamen.create).toHaveBeenCalledTimes(1); // la mesa SÍ se guardó
-    expect(resultado.success).toBe(false); // pero la respuesta dice que falló
+    expect(mockPrisma.mesaDeExamen.create).toHaveBeenCalledTimes(1); // la mesa se guardó igual
+    expect(resultado.success).toBe(false); // pero la respuesta indica error
     expect(resultado.data).toBeUndefined();
   });
 });

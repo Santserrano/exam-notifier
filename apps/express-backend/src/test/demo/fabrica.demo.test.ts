@@ -1,10 +1,6 @@
-// ============================================================================
-// DEMO PARA EL ORAL · Fábrica Simple (NotificationFactory)
-// Tests extra en español, escritos para la exposición del final de IS2.
-// Mismo enfoque que src/test/notifications/NotificationFactory.test.ts:
-// se instancia la fábrica real y se comprueba QUÉ clase concreta devuelve.
-// No se envía nada: solo se prueba la decisión de creación.
-// ============================================================================
+// Tests de NotificationFactory escritos en español: verifican que la fábrica devuelva
+// la clase concreta correcta para cada canal, que rechace tipos desconocidos y que
+// todo lo que crea tenga el método send(). No se envía ningún aviso real.
 
 import { EmailNotification } from "../../../src/core/notifications/EmailNotification";
 import {
@@ -15,15 +11,15 @@ import { PushNotification } from "../../../src/core/notifications/PushNotificati
 import { NotificationType } from "../../../src/core/notifications/types";
 import { WhatsAppNotification } from "../../../src/core/notifications/WhatsAppNotification";
 
-// Datos de un aviso cualquiera (mismo formato que usa MesaService).
+// Contenido de aviso con el mismo formato que arma MesaService.
 const datosAviso = {
   title: "Nueva mesa asignada",
   body: "Hola, se te asignó una mesa de Ingeniería de Software II",
   recipient: "docente@ucp.edu.ar",
 };
 
-// Claves VAPID con formato válido (igual que el test original).
-// PushNotification las valida en su constructor: sin claves, ni siquiera se puede crear.
+// Genera una clave en base64 URL-safe del largo pedido.
+// PushNotification valida las claves VAPID al construirse, así que necesitan un formato válido.
 const aBase64Url = (bytes: number) =>
   Buffer.alloc(bytes)
     .toString("base64")
@@ -37,37 +33,28 @@ beforeAll(() => {
   process.env.VAPID_PRIVATE_KEY = aBase64Url(32);
 });
 
-// QUÉ: la fábrica elige la clase concreta según el tipo de canal.
-// POR QUÉ: la creación queda en UN solo lugar; el cliente no hace "new" de cada canal.
-// DECÍ: «Le paso un tipo y la fábrica me devuelve el objeto concreto detrás del contrato Notification.»
+// La fábrica concentra la creación: recibe el tipo de canal y devuelve el objeto
+// concreto, de modo que quien la usa no necesita conocer cada clase.
 describe("Fábrica Simple: NotificationFactory", () => {
-  // QUÉ: tipo "email" → EmailNotification.
-  // POR QUÉ: es el caso que muestro en el switch (case "email").
-  // DECÍ: «Esto demuestra que el cliente (MesaService) no usa 'new': le pide el objeto a la fábrica.»
+  // El tipo "email" corresponde a EmailNotification.
   it("devuelve un Email cuando le pido 'email'", () => {
     const aviso = notificationFactory.createNotification("email", datosAviso);
     expect(aviso).toBeInstanceOf(EmailNotification);
   });
 
-  // QUÉ: tipo "whatsapp" → WhatsAppNotification.
-  // POR QUÉ: mismo método, otra rama del switch, otra clase concreta.
-  // DECÍ: «Cambia el parámetro, cambia el producto concreto; la llamada es la misma.»
+  // Mismo método con otro tipo: la fábrica elige otra clase concreta.
   it("devuelve un WhatsApp cuando le pido 'whatsapp'", () => {
     const aviso = notificationFactory.createNotification("whatsapp", datosAviso);
     expect(aviso).toBeInstanceOf(WhatsAppNotification);
   });
 
-  // QUÉ: tipo "push" → PushNotification.
-  // POR QUÉ: completa los tres canales del diagrama.
-  // DECÍ: «Push necesita claves VAPID para construirse; por eso el test las prepara antes.»
+  // Push solo se puede construir con claves VAPID válidas, cargadas en el beforeAll.
   it("devuelve un Push cuando le pido 'push'", () => {
     const aviso = notificationFactory.createNotification("push", datosAviso);
     expect(aviso).toBeInstanceOf(PushNotification);
   });
 
-  // QUÉ: un tipo que no existe → la fábrica lanza un error con mensaje claro.
-  // POR QUÉ: la fábrica también es el lugar donde se rechaza lo no soportado (rama default).
-  // DECÍ: «Si piden un canal que no existe, falla en la fábrica y no más adelante en el envío.»
+  // Un canal que no existe se rechaza en la fábrica, con un mensaje que indica el tipo pedido.
   it("lanza un error cuando le pido un tipo que no existe", () => {
     const tipoInexistente = "sms" as NotificationType;
     expect(() =>
@@ -75,9 +62,8 @@ describe("Fábrica Simple: NotificationFactory", () => {
     ).toThrow("Tipo de notificación no soportado: sms");
   });
 
-  // QUÉ: los tres objetos creados tienen el método send() (cumplen la interfaz Notification).
-  // POR QUÉ: las interfaces de TypeScript no existen en ejecución; se comprueba el contrato por su forma.
-  // DECÍ: «Esto es el polimorfismo: el servicio llama a send() sin saber qué clase concreta recibió.»
+  // Las interfaces de TypeScript no existen en ejecución, así que el contrato Notification
+  // se comprueba verificando que cada objeto creado tenga un método send().
   it("lo que devuelve cumple la interfaz Notification (tiene send())", () => {
     const fabrica = new NotificationFactory();
     const tipos: NotificationType[] = ["email", "whatsapp", "push"];
